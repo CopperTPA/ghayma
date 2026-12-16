@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghayma camera</title>
+<style>
+  body{font-family:system-ui,'Segoe UI',Tahoma,sans-serif;margin:0;background:#0b1b2e;color:#e8f0fa}
+  [hidden]{display:none!important}
+  main{max-width:520px;margin:0 auto;padding:12px}
+  h1{font-size:18px;margin:6px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  h1 .grow{flex:1}
+  canvas{width:100%;border-radius:10px;background:#000;touch-action:manipulation}
+  button{font-size:15px;padding:10px 12px;margin:3px;border:0;border-radius:8px;background:#2b6cb0;color:#fff;font-family:inherit}
+  button.alt{background:#4a5568} button.warn{background:#c05621} button:disabled{opacity:.4}
+  button.lang{background:transparent;border:1px solid #4a6a8a;padding:4px 10px;font-size:14px}
+  button:focus-visible,input:focus-visible{outline:3px solid #90cdf4;outline-offset:2px}
+  .row{margin:8px 0} .box{background:#12304f;border-radius:10px;padding:10px;margin:8px 0}
+  .bar{height:12px;background:#223;border-radius:6px;overflow:hidden;margin:3px 0 7px}
+  .bar>i{display:block;height:100%;background:#63b3ed;width:0}
+  .pill{display:inline-block;padding:3px 10px;border-radius:12px;font-weight:600;font-size:14px}
+  .on{background:#2f855a}.off{background:#4a5568}.bad{background:#c53030}
+  small{color:#9fb3c8}
+  input.num{font-size:15px;width:3.6em;padding:4px;border-radius:6px;border:0;text-align:center}
+  .zoomrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .zoomrow input[type=range]{flex:1;min-width:140px;height:28px;accent-color:#63b3ed}
+  .zoomrow button{padding:6px 12px;min-width:40px}
+  #viewer{color:#9ae6b4}
+</style>
+</head>
+<body data-title="cam_title">
+<main>
+  <h1><span data-i18n="cam_title">Ghayma camera</span> <span id="conn" class="pill off"></span> <span id="bridge" class="pill off"></span>
+    <span class="grow"></span><button type="button" class="lang" id="lang"></button></h1>
+  <div class="row"><small id="viewer" hidden data-i18n="viewer_on"></small></div>
+
+  <canvas id="view" width="480" height="360"></canvas>
+  <div class="row">
+    <button id="start" data-i18n="start">1. Start camera</button>
+    <button id="flip" class="alt" data-i18n="flip">Switch camera</button>
+    <button id="lock" class="alt" data-i18n="lock">Lock exposure</button>
+    <button id="torch" class="alt" disabled></button>
+  </div>
+  <div class="row"><small id="torchinfo"></small></div>
+  <div class="row zoomrow">
+    <span><span data-i18n="zoom">Zoom</span> <b id="zoomval" dir="ltr">1.0x</b></span>
+    <button id="zoomout" class="alt" disabled data-i18n-aria="zoom_out">&minus;</button>
+    <input type="range" id="zoom" min="1" max="4" step="0.1" value="1" disabled data-i18n-aria="zoom">
+    <button id="zoomin" class="alt" disabled data-i18n-aria="zoom_in">+</button>
+    <button id="zoomreset" class="alt" disabled>1x</button>
+  </div>
+  <div class="row"><small id="zoominfo"></small></div>
+
+  <div class="box">
+    <span data-i18n="find_title"></span>
+    <div class="row"><button id="find" data-i18n="find">Find target</button> <button id="reset" class="alt" data-i18n="clear_marks">Clear marks</button></div>
+    <div class="row"><span id="marks"></span></div>
+    <div class="row"><small data-i18n="find_hint"></small></div>
+  </div>
+
+  <div class="box">
+    <span data-i18n="teach_title"></span>
+    <div class="row">
+      <button data-rec="clear" data-i18n="rec_clear">Record: clear air</button>
+      <button data-rec="light" data-i18n="rec_light">Record: light fog</button>
+      <button data-rec="dense" data-i18n="rec_dense">Record: dense fog</button>
+    </div>
+    <div class="row"><small data-i18n="optional_note"></small></div>
+    <div class="row">
+      <button data-rec="cond" class="alt" data-i18n="rec_cond">Record: condensation (no fog)</button>
+      <button data-rec="condfog" class="alt" data-i18n="rec_condfog">Record: condensation + fog</button>
+    </div>
+    <div id="counts"></div>
+    <div class="row">
+      <button id="train" data-i18n="train">Train AI</button>
+      <button id="wipe" class="warn" data-i18n="wipe">Delete samples</button>
+      <button id="export" class="alt" data-i18n="export">Export data</button>
+    </div>
+    <div id="modelinfo"></div>
+    <div class="row">
+      <button id="savemodel" disabled data-i18n="save_ai">Save AI permanently</button>
+      <button id="forget" class="warn" disabled data-i18n="forget_ai">Forget saved AI</button>
+    </div>
+    <div class="row">
+      <button id="download" class="alt" disabled data-i18n="download_ai">Download AI file</button>
+      <button id="loadbtn" class="alt" data-i18n="load_ai">Load AI file</button>
+      <input type="file" id="loadfile" accept=".json,application/json" hidden>
+    </div>
+    <div><small id="savedinfo"></small></div>
+  </div>
+
+  <div class="box">
+    <span data-i18n="live_title"></span>
+    <div id="probs"></div>
+    <div class="row"><span data-i18n="fan_decision">Fan decision:</span> <span id="fan" class="pill off"></span>
+      <label style="margin-inline-start:8px"><input type="checkbox" id="auto"> <span data-i18n="ai_controls">AI controls the fan</span></label></div>
+    <div class="row"><span data-i18n="cycle_a"></span>
+      <input id="runmin" class="num" type="number" min="1" max="120" step="1" value="10" inputmode="numeric">
+      <span data-i18n="cycle_min"></span>
+      <input id="pausesec" class="num" type="number" min="0" max="600" step="1" value="5" inputmode="numeric">
+      <span data-i18n="cycle_sec"></span>
+      <br><small data-i18n="cycle_saved"></small></div>
+    <div class="row"><small id="latchmsg"></small></div>
+    <div class="row">
+      <button id="again" disabled data-i18n="again">Check again</button>
+      <button id="stop" class="warn" disabled data-i18n="stop">Stop</button>
+    </div>
+    <div class="row"><small id="feat"></small></div>
+  </div>
+</main>
+
+<script src="i18n.js"></script>
+<script src="ai.js"></script>
+<script>
+(function () {
+  const AI = window.GhaymaAI;
+  const T = I18N.t;
+  const $ = id => document.getElementById(id);
+  const small = s => '<small>' + s + '</small>';
+  const cls = k => T('cls_' + k);
+  const view = $('view'), ctx = view.getContext('2d', { willReadFrequently: true });
+  const video = document.createElement('video');
+  video.playsInline = true; video.muted = true;
+
+  // Messages made in code are kept as functions, so they can be redrawn in the other language.
+  const shown = {};
+  function show(id, fn) { shown[id] = fn; $(id).innerHTML = fn(); }
+
+  let stream = null, facing = 'environment';
+  const marks = [];            // [{x,y}] in canvas coordinates: red, white, black
+  const NAMES = ['red', 'white', 'black'];
+  const COLORS = ['#ff5555', '#ffffff', '#222222'];
+  const PATCH = 14;            // half size of the sampled square, in canvas pixels
+  const ON_PROB = 0.6;         // fog probability that starts the fan
+
+  let samples = [];
+  try { samples = JSON.parse(localStorage.getItem('ghayma-samples') || '[]'); } catch (e) {}
+  let model = null;
+  let recording = null;        // {label, until}
+  let controller = AI.createController({ onProb: ON_PROB });
+  let autoMode = false, fanOn = false, lastProbs = null;
+  // Fan cycle: fog seen -> fan runs (10 min) -> pause (5 s, the AI is ignored while the
+  // mist builds up again, because the running fan thins it) -> AI looks again -> ...
+  const cycle = AI.createFanCycle();
+
+  function save() { try { localStorage.setItem('ghayma-samples', JSON.stringify(samples)); } catch (e) {} }
+
+  // ---------- websocket ----------
+  let ws = null, connected = false, unoOk = false;
+  function showPills() {
+    $('conn').textContent = T(connected ? 'online' : 'offline'); $('conn').className = 'pill ' + (connected ? 'on' : 'off');
+    $('bridge').textContent = T(unoOk ? 'uno_on' : 'uno_off'); $('bridge').className = 'pill ' + (unoOk ? 'on' : 'off');
+  }
+  // The laptop asks for the live picture every 2 s while it shows it (Hackathon mode).
+  // Pictures are only sent while it keeps asking.
+  let viewerUntil = 0, lastFrameAt = 0;
+  const viewerOn = () => Date.now() < viewerUntil;
+  function connect() {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(proto + '://' + location.host + '/ws');
+    ws.onopen = () => { connected = true; showPills(); };
+    ws.onclose = () => {
+      connected = false; showPills();
+      // If the login has expired, go to the login page instead of retrying forever.
+      fetch('/api/me').then(r => { if (r.status === 401) location.href = '/login?next=' + encodeURIComponent(location.pathname); }).catch(() => {});
+      setTimeout(connect, 2000);
+    };
+    ws.onmessage = ev => {
+      let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m.t === 'status') { unoOk = !!m.serial; showPills(); }
+      if (m.t === 'want-view') { const was = viewerOn(); viewerUntil = Date.now() + 6000; if (!was) { $('viewer').hidden = false; sendState(); } }
+    };
+  }
+  function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+  connect();
+  // holdMs tells the laptop how much of the run is left, so it keeps the fan on for the
+  // rest of the run even if the phone goes quiet (screen locked), and no longer.
+  function sendFan() {
+    send({ t: 'fan', on: autoMode ? fanOn : null, auto: autoMode, phase: cycle.phase(),
+           holdMs: cycle.phase() === 'running' ? Math.max(0, cycle.until() - Date.now()) : 0 });
+  }
+  // Everything the laptop's Hackathon panel shows.
+  function sendState() {
+    if (!viewerOn()) return;
+    const p = cycle.phase();
+    send({ t: 'state', probs: model ? lastProbs : null, phase: p, auto: autoMode, fan: fanOn,
+           leftMs: p === 'running' || p === 'settling' ? Math.max(0, cycle.until() - Date.now()) : 0,
+           runMs: runMs(), pauseMs: pauseMs(), onProb: ON_PROB, camera: !!stream, found: marks.length === 3,
+           light: torchSupported && torchOn, recording: recording ? recording.label : null });
+  }
+  setInterval(() => {
+    tickCycle(); sendFan();
+    $('viewer').hidden = !viewerOn();
+    if (viewerOn() && !(stream && video.readyState >= 2)) sendState();   // no camera: still report the state
+  }, 1000);
+
+  // ---------- camera ----------
+  // Exposure lock, camera zoom and the light are applied together, because applyConstraints
+  // replaces the previous set: applying zoom alone would undo the exposure lock.
+  let locked = {};
+  let zoom = parseFloat(localStorage.getItem('ghayma-zoom')) || 1;
+  let zoomMode = 'digital';    // 'camera' = the phone's own zoom, 'digital' = crop the centre of the picture
+  let marksZoom = null;        // zoom level the marks were placed at
+  const DIGITAL_MAX = 4, CAMERA_MAX = 10;
+
+  function videoTrack() { return stream ? stream.getVideoTracks()[0] : null; }
+  function applyTrackSettings() {
+    const track = videoTrack();
+    if (!track) return Promise.resolve();
+    const adv = Object.assign({}, locked);
+    if (zoomMode === 'camera') adv.zoom = zoom;
+    if (torchSupported) adv.torch = torchOn;   // always sent, so "off" really turns it off
+    if (!Object.keys(adv).length) return Promise.resolve();
+    return track.applyConstraints({ advanced: [adv] });
+  }
+
+  async function startCamera() {
+    try {
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 960 }, height: { ideal: 720 } }, audio: false });
+      locked = {};
+      video.srcObject = stream;
+      await video.play();
+      setupTorch();
+      setupZoom();
+      // Find the target by itself once the camera has adjusted its brightness.
+      if (marks.length < 3) requestFind(1500);
+    } catch (e) { alert(T('cam_error', { e: e.message })); }
+  }
+
+  // ---------- phone light (torch) ----------
+  // Works where the browser offers it (Chrome on Android, back camera). The choice is
+  // remembered on this phone and applied again when the camera starts.
+  let torchSupported = false;
+  let torchOn = localStorage.getItem('ghayma-torch') === 'on';
+  function showTorch() {
+    $('torch').textContent = T(torchOn ? 'light_on' : 'light_off');
+    $('torch').className = torchOn ? '' : 'alt';
+    $('torch').disabled = !torchSupported;
+  }
+  function setupTorch() {
+    const track = videoTrack();
+    const caps = track && track.getCapabilities ? track.getCapabilities() : {};
+    torchSupported = !!caps.torch;
+    show('torchinfo', () => T(torchSupported ? 'torch_ok' : facing === 'user' ? 'torch_none_front' : 'torch_none_back'));
+    showTorch();
+    if (torchSupported && torchOn) applyTrackSettings().catch(() => { torchOn = false; showTorch(); });
+  }
+  $('torch').onclick = async () => {
+    torchOn = !torchOn;
+    try { localStorage.setItem('ghayma-torch', torchOn ? 'on' : 'off'); } catch (e) {}
+    showTorch();
+    try { await applyTrackSettings(); }
+    catch (e) { torchOn = !torchOn; showTorch(); alert(T('torch_fail', { e: e.message })); return; }
+    // The picture changes a lot: judge the air from scratch so the change is not taken for fog.
+    controller.reset();
+    if (marks.length < 3) requestFind(800);
+  };
+
+  // ---------- finding the target ----------
+  // The search runs inside the frame loop, on a clean frame (before the marks are drawn).
+  let findAt = 0;
+  function requestFind(delayMs) { findAt = Date.now() + (delayMs || 0); show('marks', () => small(T('looking'))); }
+  function runFind() {
+    findAt = 0;
+    const res = AI.findTarget(ctx.getImageData(0, 0, view.width, view.height), PATCH);
+    const pct = res ? res.match.map(v => Math.round(v * 100)) : [0, 0, 0];
+    const cov = res ? Math.round(res.coverage * 100) : 0;
+    if (!res || !res.found) {
+      const missing = NAMES.filter((n, i) => !res || res.bestEach[i] < 0.4);
+      show('marks', () => small(T('not_found', {
+        why: missing.length ? T('why_missing', { list: missing.map(n => T('c_' + n)).join(T('sep')) }) : T('why_apart')
+      })));
+      return;
+    }
+    marks.length = 0;
+    res.marks.forEach(m => marks.push(m));
+    marksZoom = zoom;
+    controller.reset();
+    show('marks', () => small(T('found', { r: pct[0], w: pct[1], b: pct[2], c: cov })));
+  }
+  $('find').onclick = () => {
+    if (!stream) { alert(T('start_first')); return; }
+    requestFind(0);
+  };
+  $('start').onclick = startCamera;
+  $('flip').onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; startCamera(); };
+  $('lock').onclick = async () => {
+    try {
+      const track = videoTrack();
+      if (!track) { alert(T('start_first')); return; }
+      const caps = track.getCapabilities ? track.getCapabilities() : {};
+      const adv = {};
+      if (caps.exposureMode && caps.exposureMode.indexOf('manual') >= 0) adv.exposureMode = 'manual';
+      if (caps.whiteBalanceMode && caps.whiteBalanceMode.indexOf('manual') >= 0) adv.whiteBalanceMode = 'manual';
+      if (!Object.keys(adv).length) { alert(T('lock_none')); return; }
+      locked = adv;
+      await applyTrackSettings();
+      alert(T('lock_ok', { list: Object.keys(adv).join(T('sep')) }));
+    } catch (e) { alert(T('lock_fail', { e: e.message })); }
+  };
+
+  // ---------- zoom ----------
+  const zoomSlider = $('zoom');
+  $('zoomval').textContent = zoom.toFixed(1) + 'x';
+  function setupZoom() {
+    const track = videoTrack();
+    const caps = track && track.getCapabilities ? track.getCapabilities() : {};
+    if (caps.zoom && caps.zoom.max > caps.zoom.min) {
+      zoomMode = 'camera';
+      zoomSlider.min = caps.zoom.min;
+      zoomSlider.max = Math.min(caps.zoom.max, CAMERA_MAX);
+      zoomSlider.step = caps.zoom.step || 0.1;
+      show('zoominfo', () => T('zoom_camera', { max: (+zoomSlider.max).toFixed(1) }));
+    } else {
+      zoomMode = 'digital';
+      zoomSlider.min = 1; zoomSlider.max = DIGITAL_MAX; zoomSlider.step = 0.1;
+      show('zoominfo', () => T('zoom_digital'));
+    }
+    ['zoom', 'zoomin', 'zoomout', 'zoomreset'].forEach(id => { $(id).disabled = false; });
+    setZoom(zoom, false);
+  }
+  function setZoom(z, fromUser) {
+    const min = +zoomSlider.min, max = +zoomSlider.max, step = +zoomSlider.step || 0.1;
+    z = Math.min(max, Math.max(min, Math.round(z / step) * step));
+    zoom = z;
+    zoomSlider.value = z;
+    $('zoomval').textContent = z.toFixed(1) + 'x';
+    try { localStorage.setItem('ghayma-zoom', String(z)); } catch (e) {}
+    if (fromUser && marks.length && marksZoom !== null && Math.abs(z - marksZoom) > 1e-6) {
+      marks.length = 0; marksZoom = null; showMarks();
+    }
+    // After the zoom settles, look for the target again.
+    if (fromUser && marks.length < 3 && stream) requestFind(1000);
+    if (zoomMode === 'camera') {
+      applyTrackSettings().catch(() => {
+        // The camera refused: fall back to digital zoom so the control still works.
+        zoomMode = 'digital';
+        zoomSlider.min = 1; zoomSlider.max = DIGITAL_MAX; zoomSlider.step = 0.1;
+        show('zoominfo', () => T('zoom_refused'));
+        setZoom(zoom, false);
+      });
+    }
+  }
+  zoomSlider.addEventListener('input', () => setZoom(parseFloat(zoomSlider.value), true));
+  $('zoomin').onclick = () => setZoom(zoom * 1.25, true);
+  $('zoomout').onclick = () => setZoom(zoom / 1.25, true);
+  $('zoomreset').onclick = () => setZoom(+zoomSlider.min, true);
+
+  view.addEventListener('pointerdown', ev => {
+    if (marks.length >= 3) return;
+    const r = view.getBoundingClientRect();
+    if (marks.length === 0) marksZoom = zoom;
+    marks.push({ x: (ev.clientX - r.left) * view.width / r.width, y: (ev.clientY - r.top) * view.height / r.height });
+    showMarks();
+  });
+  $('reset').onclick = () => { findAt = 0; marks.length = 0; marksZoom = null; showMarks(); };
+  function showMarks() {
+    const n = marks.length;
+    show('marks', () => small(n === 3 ? T('marks_all') : T('marks_hand', { n: n, next: T('c_' + NAMES[n]) })));
+  }
+
+  function meanColor(img) {
+    let r = 0, g = 0, b = 0; const n = img.data.length / 4;
+    for (let i = 0; i < img.data.length; i += 4) { r += img.data[i]; g += img.data[i + 1]; b += img.data[i + 2]; }
+    return { r: r / n, g: g / n, b: b / n };
+  }
+
+  // ---------- recording and training ----------
+  document.querySelectorAll('[data-rec]').forEach(btn => {
+    btn.onclick = () => {
+      if (marks.length < 3) { alert(T('place_marks_first')); return; }
+      recording = { label: btn.dataset.rec, until: Date.now() + 4000 };
+    };
+  });
+  function showCounts() {
+    const c = {};
+    AI.CLASSES.forEach(k => { c[k] = 0; });
+    samples.forEach(s => { if (s.label in c) c[s.label]++; });
+    const optional = ['cond', 'condfog'];
+    show('counts', () => samples.length ? small(T('samples', { list: AI.CLASSES
+      .filter(k => optional.indexOf(k) < 0 || c[k] > 0)
+      .map(k => cls(k) + ' ' + c[k]).join(' | ') })) : small(T('no_samples')));
+  }
+  $('train').onclick = () => {
+    // Samples now have 6 inputs (colour + texture). Samples recorded by older versions of
+    // this page have only the 4 colour inputs: they are used only if there is nothing newer.
+    const nf = AI.N_FEATURES;
+    const fresh = samples.filter(s => s.x.length >= nf);
+    const data = fresh.length
+      ? fresh.map(s => ({ label: s.label, x: s.x.slice(0, nf) }))
+      : samples.map(s => ({ label: s.label, x: s.x.slice(0, 4) }));
+    const ignored = samples.length - data.length;
+    const m = AI.train(data);
+    if (!m) { show('modelinfo', () => small(T('need_samples'))); return; }
+    m.cv = AI.crossValidate(data);
+    m.sampleCount = data.length;
+    model = m;
+    show('modelinfo', () => small(T('trained', { n: data.length, summary: modelSummary(m),
+      extra: (ignored ? T('ignored', { n: ignored }) : '') + (m.nFeatures === 4 ? T('colour_only') : '') })));
+    controller.reset();
+    showLatch(); showSaved();
+  };
+  $('wipe').onclick = () => {
+    if (!confirm(T('confirm_wipe'))) return;
+    samples = []; model = null; save(); showCounts();
+    show('modelinfo', () => small(T('not_trained'))); showLatch(); showSaved();
+  };
+  $('export').onclick = () => downloadJson(samples, 'ghayma-samples.json');
+
+  // ---------- keeping the trained AI ----------
+  // "Save AI permanently" stores the trained AI and the target marks on this phone; the
+  // page loads them by itself next time. "Download AI file" makes a copy to keep or to
+  // move to another phone with "Load AI file".
+  const MODEL_KEY = 'ghayma-model';
+  const fmtDate = t => new Date(t).toLocaleString(I18N.lang === 'ar' ? 'ar' : [], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', numberingSystem: 'latn' });
+  function modelSummary(m) {
+    const fanFor = m.classes.filter(c => AI.FOG_CLASSES.indexOf(c) >= 0).map(cls);
+    return T('summary', { classes: m.classes.map(cls).join(T('sep')), fan: fanFor.join(T('sep')) }) +
+      (m.nFeatures === 4 ? T('old_ai') : '') +
+      (typeof m.trainAccuracy === 'number'
+        ? (typeof m.cv === 'number' ? T('acc_cv', { p: Math.round(m.trainAccuracy * 100), cv: Math.round(m.cv * 100) }) : T('acc', { p: Math.round(m.trainAccuracy * 100) }))
+        : '');
+  }
+  function downloadJson(obj, name) {
+    const blob = new Blob([JSON.stringify(obj)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  function validMarks(ms) {
+    return Array.isArray(ms) && ms.length === 3 && ms.every(p => p && isFinite(p.x) && isFinite(p.y) && p.x >= 0 && p.y >= 0 && p.x <= 2000 && p.y <= 2000);
+  }
+  function readSaved() {
+    try {
+      const rec = JSON.parse(localStorage.getItem(MODEL_KEY) || 'null');
+      return rec && AI.isValidModel(rec.model) ? rec : null;
+    } catch (e) { return null; }
+  }
+  function makeRecord() {
+    return {
+      app: 'ghayma-ai', version: 1, savedAt: Date.now(), model: model,
+      marks: marks.length === 3 ? marks.map(p => ({ x: p.x, y: p.y })) : null,
+      marksZoom: marks.length === 3 ? marksZoom : null
+    };
+  }
+  // Put a saved AI to use: the model, and the marks if none are placed yet.
+  function useRecord(rec, howKey) {
+    model = rec.model;
+    controller.reset();
+    let restored = false;
+    if (validMarks(rec.marks) && marks.length === 0) {
+      rec.marks.forEach(p => marks.push({ x: p.x, y: p.y }));
+      marksZoom = typeof rec.marksZoom === 'number' ? rec.marksZoom : zoom;
+      showMarks();
+      restored = true;
+    }
+    show('modelinfo', () => small(T('record_info', { how: T(howKey), date: fmtDate(rec.savedAt), n: rec.model.sampleCount || '?',
+      summary: modelSummary(rec.model), marks: restored ? T('marks_restored') : '' })));
+    showLatch(); showSaved();
+  }
+  let saveTip = false;
+  function showSaved() {
+    const rec = readSaved();
+    show('savedinfo', () => (rec ? T('saved_on', { date: fmtDate(rec.savedAt) }) : T('saved_none')) + (rec && saveTip ? T('save_tip') : ''));
+    $('savemodel').disabled = !model;
+    $('download').disabled = !model;
+    $('forget').disabled = !rec;
+  }
+  $('savemodel').onclick = () => {
+    if (!model) return;
+    const rec = makeRecord();
+    try { localStorage.setItem(MODEL_KEY, JSON.stringify(rec)); }
+    catch (e) { alert(T('save_fail', { e: e.message })); return; }
+    // Ask the browser not to clear this site's storage when space runs low.
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    saveTip = true;
+    showSaved();
+  };
+  $('forget').onclick = () => {
+    if (!confirm(T('confirm_forget'))) return;
+    try { localStorage.removeItem(MODEL_KEY); } catch (e) {}
+    saveTip = false;
+    showSaved();
+  };
+  $('download').onclick = () => {
+    if (!model) return;
+    downloadJson(makeRecord(), 'ghayma-ai-' + new Date().toISOString().slice(0, 10) + '.json');
+  };
+  $('loadbtn').onclick = () => $('loadfile').click();
+  $('loadfile').onchange = async e => {
+    const file = e.target.files[0]; e.target.value = '';
+    if (!file) return;
+    let rec = null;
+    try { rec = JSON.parse(await file.text()); } catch (err) {}
+    if (!rec || !AI.isValidModel(rec.model)) { alert(T('bad_file')); return; }
+    if (typeof rec.savedAt !== 'number') rec.savedAt = Date.now();
+    try { localStorage.setItem(MODEL_KEY, JSON.stringify(rec)); } catch (err) {}
+    useRecord(rec, 'loaded_file');
+  };
+
+  // ---------- fan cycle ----------
+  // Run time in minutes, pause in seconds. Whatever is typed is kept on this phone and is
+  // used every time until it is changed.
+  const LIMITS = { runmin: [1, 120, 10], pausesec: [0, 600, 5] };
+  function valueOf(id) {
+    const [min, max, dflt] = LIMITS[id];
+    const v = parseFloat($(id).value);
+    return isFinite(v) ? Math.min(max, Math.max(min, v)) : dflt;
+  }
+  const runMs = () => valueOf('runmin') * 60000;
+  const pauseMs = () => valueOf('pausesec') * 1000;
+  Object.keys(LIMITS).forEach(id => {
+    const saved = localStorage.getItem('ghayma-' + id);
+    if (saved !== null && isFinite(parseFloat(saved))) $(id).value = saved;
+    const keep = () => { try { localStorage.setItem('ghayma-' + id, String(valueOf(id))); } catch (e) {} showLatch(); };
+    $(id).addEventListener('input', keep);          // saved while typing
+    $(id).addEventListener('change', () => { $(id).value = valueOf(id); keep(); });
+  });
+
+  // Called after every change of phase: fan state, screen, laptop.
+  function afterPhaseChange() {
+    fanOn = cycle.fanOn();
+    if (cycle.phase() === 'watching') controller.reset();   // judge the air from scratch
+    setFanPill(); showLatch(); sendFan(); sendState();
+  }
+  function tickCycle() {
+    if (cycle.tick(Date.now(), pauseMs())) afterPhaseChange();
+    else showLatch();   // keep the countdown moving
+  }
+  $('auto').onchange = e => { autoMode = e.target.checked; if (autoMode) cycle.enable(); else cycle.disable(); afterPhaseChange(); };
+  $('again').onclick = () => { cycle.checkNow(); afterPhaseChange(); };
+  $('stop').onclick = () => { autoMode = false; $('auto').checked = false; cycle.disable(); afterPhaseChange(); };
+
+  function setFanPill() { $('fan').textContent = T(fanOn ? 'on' : 'off'); $('fan').className = 'pill ' + (fanOn ? 'on' : 'off'); }
+  function mmss(ms) { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  function showLatch() {
+    const now = Date.now(), left = cycle.until() - now;
+    const clock = t => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const runTxt = T('min', { n: valueOf('runmin') }), pauseTxt = T('sec', { n: valueOf('pausesec') });
+    const p = cycle.phase();
+    $('latchmsg').textContent =
+      p === 'off' ? T('p_off')
+      : p === 'running' ? T('p_running', { time: clock(cycle.fogAt()), left: mmss(left), pause: pauseTxt })
+      : p === 'settling' ? T('p_settling', { left: mmss(left) })
+      : model ? T('p_watch', { run: runTxt, pause: pauseTxt })
+              : T('p_untrained');
+    $('again').disabled = !autoMode;
+    $('stop').disabled = !autoMode;
+  }
+
+  function renderProbs(p) {
+    if (!p) { $('probs').innerHTML = small(T('probs_none')); return; }
+    const fog = AI.FOG_CLASSES.reduce((a, c) => a + (p[c] || 0), 0);
+    $('probs').innerHTML = Object.keys(p).map(k =>
+      cls(k) + ' ' + Math.round(p[k] * 100) + '%<div class="bar"><i style="width:' + Math.round(p[k] * 100) + '%"></i></div>').join('') +
+      small(T('fog_total', { p: Math.round(fog * 100) }));
+  }
+
+  // ---------- main loop, 5 frames per second ----------
+  function frame() {
+    if (video.readyState >= 2) {
+      const h = Math.round(view.width * video.videoHeight / video.videoWidth) || 360;
+      if (view.height !== h) view.height = h;
+      // Digital zoom draws only the centre of the video, so the canvas (and the colour
+      // patches read from it) show the enlarged picture. Camera zoom needs no crop.
+      const dz = zoomMode === 'digital' ? zoom : 1;
+      const sw = video.videoWidth / dz, sh = video.videoHeight / dz;
+      ctx.drawImage(video, (video.videoWidth - sw) / 2, (video.videoHeight - sh) / 2, sw, sh, 0, 0, view.width, view.height);
+      if (findAt && Date.now() >= findAt) runFind();
+      if (marks.length === 3) {
+        const imgs = marks.map(m => ctx.getImageData(Math.max(0, m.x - PATCH), Math.max(0, m.y - PATCH), PATCH * 2, PATCH * 2));
+        const cols = imgs.map(meanColor);
+        const base = AI.featuresFromPatches(cols[0], cols[1], cols[2]);
+        // Texture is measured on the area that holds all three marks (it includes the
+        // edges between the colours), read before the marks are drawn on top.
+        const x0 = Math.max(0, Math.floor(Math.min(...marks.map(m => m.x)) - PATCH));
+        const y0 = Math.max(0, Math.floor(Math.min(...marks.map(m => m.y)) - PATCH));
+        const x1 = Math.min(view.width, Math.ceil(Math.max(...marks.map(m => m.x)) + PATCH));
+        const y1 = Math.min(view.height, Math.ceil(Math.max(...marks.map(m => m.y)) + PATCH));
+        const region = ctx.getImageData(x0, y0, Math.max(2, x1 - x0), Math.max(2, y1 - y0));
+        const tex = AI.textureFromPixels(imgs, region, base[1]);
+        const x = base.concat([tex.speckle, tex.sharpness]);
+        $('feat').textContent = T('feat', { a: x[0].toFixed(2), b: x[1].toFixed(2), c: x[2].toFixed(2), d: x[3].toFixed(2), e: x[4].toFixed(2), f: x[5].toFixed(2) });
+
+        if (recording) {
+          if (Date.now() < recording.until) samples.push({ label: recording.label, x: x });
+          else { recording = null; save(); showCounts(); }
+        }
+        if (model) {
+          lastProbs = AI.predict(model, x.slice(0, model.nFeatures));   // older AIs use the first 4 only
+          renderProbs(lastProbs);
+          // Only judge the air while watching: not while the fan blows, nor during the pause.
+          // The controller needs several fog frames in a row, so one odd frame does not start the fan.
+          tickCycle();
+          if (autoMode && cycle.phase() === 'watching' && controller.update(lastProbs, Date.now())) {
+            cycle.fog(Date.now(), runMs());
+            afterPhaseChange();
+            if (navigator.vibrate) navigator.vibrate(300);
+          }
+        }
+      }
+      marks.forEach((m, i) => {
+        ctx.lineWidth = 2; ctx.strokeStyle = COLORS[i]; ctx.strokeRect(m.x - PATCH, m.y - PATCH, PATCH * 2, PATCH * 2);
+        ctx.fillStyle = COLORS[i]; ctx.font = '12px sans-serif'; ctx.fillText(T('c_' + NAMES[i]), m.x - PATCH, m.y - PATCH - 4);
+      });
+      if (recording) { ctx.fillStyle = '#e53e3e'; ctx.font = '14px sans-serif'; ctx.fillText(T('recording', { label: cls(recording.label) }), 8, 18); }
+      // Live picture for the laptop, at most 5 per second, skipped if the connection is backed up.
+      const now = Date.now();
+      if (viewerOn() && now - lastFrameAt >= 190 && ws && ws.readyState === 1 && ws.bufferedAmount < 250000) {
+        lastFrameAt = now;
+        send({ t: 'frame', img: view.toDataURL('image/jpeg', 0.6) });
+        sendState();
+      }
+    }
+  }
+  setInterval(frame, 200);
+
+  // Language switch: fixed text is swapped by I18N; messages made here are redrawn.
+  I18N.toggle($('lang'));
+  I18N.apply();
+  I18N.onChange(() => {
+    Object.keys(shown).forEach(id => { $(id).innerHTML = shown[id](); });
+    showPills(); showTorch(); setFanPill(); showLatch(); renderProbs(model ? lastProbs : null);
+  });
+  showPills(); showTorch(); setFanPill();
+  show('torchinfo', () => T('torch_start'));
+  show('zoominfo', () => T('zoom_start'));
+  show('marks', () => small(T('marks_none')));
+  show('modelinfo', () => small(T('not_trained')));
+  showCounts(); renderProbs(null);
+  const savedAtStart = readSaved();
+  if (savedAtStart) useRecord(savedAtStart, 'using_saved');
+  showLatch(); showSaved();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghayma bridge</title>
+<style>
+  /* ---------- default mode ---------- */
+  [hidden]{display:none!important}
+  body{font-family:system-ui,'Segoe UI',Tahoma,sans-serif;margin:0;background:#0b1b2e;color:#e8f0fa}
+  main{max-width:560px;margin:0 auto;padding:14px}
+  h1{font-size:20px;margin:6px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  h1 .grow{flex:1}
+  button{font-size:16px;padding:10px 14px;margin:4px;border:0;border-radius:8px;background:#2b6cb0;color:#fff;font-family:inherit;cursor:pointer}
+  button.alt{background:#4a5568} button:disabled{opacity:.4}
+  button.lang{background:transparent;border:1px solid #4a6a8a;padding:4px 10px;font-size:14px}
+  button.hackbtn{background:#00806a}
+  button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #90cdf4;outline-offset:2px}
+  .box{background:#12304f;border-radius:10px;padding:12px;margin:10px 0}
+  .pill{display:inline-block;padding:3px 10px;border-radius:12px;font-weight:600;font-size:14px}
+  .on{background:#2f855a}.off{background:#4a5568}.bad{background:#c53030}
+  pre{background:#08121f;border-radius:8px;padding:8px;height:130px;overflow:auto;font-size:12px;white-space:pre-wrap}
+  select{font-size:16px;padding:6px;font-family:inherit}
+  small{color:#9fb3c8}
+
+  /* ---------- hackathon mode ---------- */
+  body.hacking{overflow:hidden;background:#0d1a28}
+  body.hacking main{display:none}
+  #hack{
+    --bg:#0d1a28; --panel:#132536; --line:#24405a; --ink:#e3ecf5; --ink-2:#93a9bf;
+    --fog:#338ced; --fan:#00a888; --muted:#5b7088; --live:#eb6263;
+    --num:Bahnschrift,'DIN Alternate','Segoe UI',system-ui,sans-serif;
+    position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);
+    font-family:'Segoe UI',system-ui,Tahoma,sans-serif;
+  }
+  #hack[hidden]{display:none}
+  .hk-top{display:flex;align-items:center;gap:18px;padding:12px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px;min-width:0}
+  .brand svg{width:44px;height:32px;flex:none}
+  .brand .name{font-family:var(--num);font-size:26px;font-weight:600;letter-spacing:.01em;line-height:1}
+  .brand .tag{display:block;color:var(--ink-2);font-size:14px;margin-top:3px}
+  .hk-top .grow{flex:1}
+  .chip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;background:var(--panel);
+    border:1px solid var(--line);color:var(--ink);font-size:14px;margin:0}
+  .chip i{width:9px;height:9px;border-radius:50%;background:var(--muted)}
+  .chip.ok i{background:var(--fan)}
+  button.chip{cursor:pointer}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+  .seg span{align-self:center;padding:0 10px;color:var(--ink-2);font-size:13px}
+  .seg button{margin:0;border-radius:0;background:transparent;color:var(--ink-2);font-size:14px;padding:7px 13px}
+  .seg button[aria-pressed=true]{background:var(--fog);color:#fff}
+  .tools{display:flex;align-items:center;gap:8px}
+  .tools button{margin:0;background:transparent;border:1px solid var(--line);color:var(--ink);font-size:14px;padding:6px 12px}
+  #hkClock{font-family:var(--num);font-size:20px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+
+  .hk-grid{flex:1;min-height:0;display:grid;gap:14px;padding:14px 20px 18px;
+    grid-template-columns:minmax(0,2.1fr) minmax(0,1fr) minmax(0,1fr);
+    grid-template-rows:minmax(0,1.15fr) minmax(0,1fr) minmax(0,1.05fr);
+    grid-template-areas:"feed gauge fan" "feed sees sees" "time side side"}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px;min-height:0;display:flex;flex-direction:column}
+  .card h2{margin:0 0 8px;font-size:15px;font-weight:600;color:var(--ink-2)}
+
+  .feed{grid-area:feed;position:relative;margin:0;background:#000;border-radius:20px;overflow:hidden;border:1px solid var(--line)}
+  .feed img{width:100%;height:100%;object-fit:contain;display:block}
+  .feed img[hidden]{display:none}
+  .feed-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px;
+    color:var(--ink-2);font-size:18px;line-height:1.5}
+  .feed figcaption{position:absolute;top:14px;inset-inline-start:14px;display:flex;gap:10px;align-items:center}
+  .live{display:inline-flex;align-items:center;gap:8px;background:rgba(13,26,40,.78);padding:6px 12px;border-radius:999px;font-weight:600}
+  .live i{width:10px;height:10px;border-radius:50%;background:var(--live);animation:pulse 1.6s ease-in-out infinite}
+  .live.stale i{background:var(--muted);animation:none}
+  .fps{background:rgba(13,26,40,.78);padding:6px 10px;border-radius:999px;font-size:13px;color:var(--ink-2);font-family:var(--num)}
+  .feed .verdict{position:absolute;bottom:14px;inset-inline-start:14px;inset-inline-end:14px;display:flex;justify-content:space-between;
+    align-items:flex-end;gap:12px;pointer-events:none}
+  .feed .verdict b{background:rgba(13,26,40,.82);padding:8px 14px;border-radius:12px;font-size:20px;font-weight:600}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+
+  .gauge{grid-area:gauge;align-items:center;justify-content:space-between}
+  .gauge h2{align-self:stretch}
+  .gauge svg{width:100%;max-width:280px;flex:1;min-height:0}
+  .gauge .gval{font-family:var(--num);font-size:46px;font-weight:600;line-height:1;margin-top:-6px;font-variant-numeric:tabular-nums}
+  .gauge .gval small{font-size:22px;color:var(--ink-2);margin-inline-start:2px}
+  .gauge p{margin:6px 0 0;color:var(--ink-2);font-size:14px}
+
+  .fancard{grid-area:fan;align-items:center;justify-content:center;gap:10px;text-align:center}
+  .fanwrap{position:relative;flex:1;min-height:0;width:100%;display:flex;justify-content:center}
+  .fanwrap svg{height:100%;max-height:190px;aspect-ratio:1}
+  #blades{transform-origin:60px 60px;transform-box:view-box}
+  .spin #blades{animation:spin .55s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .fanstate{font-family:var(--num);font-size:26px;font-weight:600}
+  .fancard p{margin:0;color:var(--ink-2);font-size:15px;min-height:1.3em}
+
+  .sees{grid-area:sees}
+  .bars{display:grid;grid-template-columns:auto 1fr 3.2em;gap:8px 12px;align-items:center;flex:1;align-content:center}
+  .bars .nm{font-size:16px;white-space:nowrap}
+  .bars .tr{height:14px;background:#0f1f2e;border-radius:4px;overflow:hidden}
+  .bars .tr i{display:block;height:100%;border-radius:0 4px 4px 0;background:var(--muted);transition:width .25s}
+  [dir=rtl] .bars .tr i{border-radius:4px 0 0 4px}
+  .bars .tr i.fog{background:var(--fog)}
+  .bars .pc{font-family:var(--num);font-size:17px;text-align:end;font-variant-numeric:tabular-nums}
+  .key{display:flex;gap:16px;color:var(--ink-2);font-size:13px;flex-wrap:wrap;margin-bottom:6px}
+  .key span{display:inline-flex;align-items:center;gap:6px}
+  .sw{width:14px;height:10px;border-radius:2px;display:inline-block}
+  .sw.line{height:2px;border-radius:0}
+  .sw.dash{height:0;border-top:2px dashed var(--ink-2);background:none!important}
+  .empty{color:var(--ink-2);margin:auto 0}
+
+  .time{grid-area:time}
+  .chartwrap{position:relative;flex:1;min-height:0}
+  .chartwrap canvas{position:absolute;inset:0;width:100%;height:100%}
+  #hkTip{position:absolute;pointer-events:none;background:#0a1520;border:1px solid var(--line);border-radius:8px;padding:5px 9px;
+    font-size:13px;white-space:nowrap;transform:translate(-50%,-115%)}
+
+  .side{grid-area:side;flex-direction:row;gap:14px}
+  .events{flex:1;min-width:0;display:flex;flex-direction:column}
+  .events ol{list-style:none;margin:0;padding:0;overflow:auto;flex:1;font-size:14px}
+  .events li{display:flex;gap:10px;padding:5px 0;border-bottom:1px solid var(--line)}
+  .events li time{font-family:var(--num);color:var(--ink-2);font-variant-numeric:tabular-nums;flex:none}
+  .events li.fog{color:#cfe4fb}
+  .qr{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--ink);text-decoration:none;
+    text-align:center;font-size:13px;width:160px;flex:none}
+  .qr img{width:136px;height:136px;background:#fff;border-radius:10px;padding:6px;box-sizing:border-box}
+
+  @media (max-width:1000px){
+    body.hacking{overflow:auto}
+    #hack{position:static;min-height:100vh}
+    .hk-grid{grid-template-columns:1fr 1fr;grid-template-rows:none;grid-auto-rows:auto;
+      grid-template-areas:"feed feed" "gauge fan" "sees sees" "time time" "side side"}
+    .feed{aspect-ratio:4/3}
+    .chartwrap{height:220px;flex:none}
+    .fanwrap svg{max-height:150px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .live i{animation:none}
+    .spin #blades{animation:none}
+  }
+</style>
+</head>
+<body data-title="bridge_title">
+<main>
+  <h1><span data-i18n="bridge_title">Ghayma bridge</span> <span id="conn" class="pill off"></span> <span id="ser" class="pill off"></span>
+    <span class="grow"></span><button type="button" class="lang" id="lang"></button></h1>
+  <div><button id="openhack" class="hackbtn" data-i18n="hack_open">Hackathon mode</button></div>
+  <div class="box">
+    <span data-i18n="bridge_intro"></span>
+    <div><button id="connect"></button> <button id="connectany" class="alt" data-i18n="connect_any">My board isn't listed</button></div>
+    <small data-i18n="bridge_tip"></small>
+  </div>
+
+  <div class="box">
+    <span data-i18n="fan_mode">Fan mode:</span>
+    <select id="mode">
+      <option value="auto" data-i18n="mode_auto">AI (phone decides)</option>
+      <option value="on" data-i18n="mode_on">Always on</option>
+      <option value="off" selected data-i18n="mode_off">Always off</option>
+    </select>
+    &nbsp; <span data-i18n="fan_now">Fan now:</span> <span id="fan" class="pill off"></span>
+    <div style="margin-top:8px"><span data-i18n="uno_reports">Uno reports:</span> <span id="unofan"></span></div>
+    <div><span data-i18n="phone_label">Phone:</span> <span id="phone"></span></div>
+  </div>
+  <pre id="log" dir="auto"></pre>
+</main>
+
+<!-- Hackathon mode: the same bridge, shown as a full-screen panel -->
+<section id="hack" hidden>
+  <header class="hk-top">
+    <div class="brand">
+      <svg viewBox="0 0 44 32" aria-hidden="true"><path d="M12 28h22a9 9 0 0 0 1-17.9A12 12 0 0 0 12.4 9 9.5 9.5 0 0 0 12 28z" fill="none" stroke="#338ced" stroke-width="2.4"/><path d="M14 20h16M17 24h10" stroke="#93a9bf" stroke-width="2" stroke-linecap="round"/></svg>
+      <div><span class="name" data-i18n="app">Ghayma live</span><span class="tag" data-i18n="h_tagline"></span></div>
+    </div>
+    <span class="grow"></span>
+    <span class="chip" id="hkPhone"><i></i><span data-i18n="h_phone"></span></span>
+    <button type="button" class="chip" id="hkUno"><i></i><span id="hkUnoTxt"></span></button>
+    <div class="seg" role="group" id="hkSeg"><span data-i18n="h_mode"></span>
+      <button type="button" data-m="auto" data-i18n="h_mode_auto"></button><button type="button" data-m="on" data-i18n="h_mode_on"></button><button type="button" data-m="off" data-i18n="h_mode_off"></button>
+    </div>
+    <div class="tools">
+      <span id="hkClock" dir="ltr"></span>
+      <button type="button" id="hkFull" data-i18n="h_fullscreen"></button>
+      <button type="button" class="lang" id="hkLang"></button>
+      <button type="button" id="hkExit" data-i18n="h_exit"></button>
+    </div>
+  </header>
+
+  <div class="hk-grid">
+    <figure class="feed">
+      <img id="hkImg" alt="" hidden>
+      <div class="feed-empty" id="hkEmpty"></div>
+      <figcaption><span class="live stale" id="hkLive"><i></i><span data-i18n="h_live"></span></span><span class="fps" id="hkFps" hidden></span></figcaption>
+      <div class="verdict"><b id="hkVerdict" hidden></b></div>
+    </figure>
+
+    <div class="card gauge">
+      <h2 data-i18n="h_fog"></h2>
+      <svg viewBox="0 0 200 112" aria-hidden="true" dir="ltr">
+        <path d="M20 100 A80 80 0 0 1 180 100" pathLength="100" fill="none" stroke="#0f1f2e" stroke-width="16" stroke-linecap="round"/>
+        <path id="hkArc" d="M20 100 A80 80 0 0 1 180 100" pathLength="100" fill="none" stroke="#338ced" stroke-width="16" stroke-linecap="round" stroke-dasharray="0 100"/>
+        <line id="hkTick" stroke="#e3ecf5" stroke-width="3" stroke-linecap="round"/>
+      </svg>
+      <div class="gval" dir="ltr"><span id="hkFog">–</span><small>%</small></div>
+      <p id="hkThr"></p>
+    </div>
+
+    <div class="card fancard" id="hkFanCard">
+      <div class="fanwrap">
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+          <circle cx="60" cy="60" r="54" fill="none" stroke="#0f1f2e" stroke-width="7"/>
+          <circle id="hkRing" cx="60" cy="60" r="54" fill="none" stroke="#00a888" stroke-width="7" stroke-linecap="round"
+            pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 60 60)"/>
+          <g id="blades" fill="#5b7088">
+            <path d="M60 60 C52 44 52 26 62 18 C72 26 70 44 60 60Z"/>
+            <path d="M60 60 C52 44 52 26 62 18 C72 26 70 44 60 60Z" transform="rotate(120 60 60)"/>
+            <path d="M60 60 C52 44 52 26 62 18 C72 26 70 44 60 60Z" transform="rotate(240 60 60)"/>
+          </g>
+          <circle cx="60" cy="60" r="7" fill="#e3ecf5"/>
+        </svg>
+      </div>
+      <div class="fanstate" id="hkFanTxt"></div>
+      <p id="hkPhase"></p>
+    </div>
+
+    <div class="card sees">
+      <h2 data-i18n="h_sees"></h2>
+      <div class="key"><span><i class="sw" style="background:#338ced"></i><span data-i18n="h_starts_fan"></span></span>
+        <span><i class="sw" style="background:#5b7088"></i><span data-i18n="h_no_fan"></span></span></div>
+      <div class="bars" id="hkBars"></div>
+    </div>
+
+    <div class="card time">
+      <h2 data-i18n="h_timeline"></h2>
+      <div class="key"><span><i class="sw line" style="background:#338ced"></i><span data-i18n="h_line_fog"></span></span>
+        <span><i class="sw dash"></i><span data-i18n="h_line_thr"></span></span>
+        <span><i class="sw" style="background:rgba(0,168,136,.35)"></i><span data-i18n="h_fan_band"></span></span></div>
+      <div class="chartwrap" dir="ltr"><canvas id="hkChart"></canvas><div id="hkTip" hidden></div></div>
+    </div>
+
+    <div class="card side">
+      <div class="events"><h2 data-i18n="h_events"></h2><ol id="hkLog"></ol></div>
+      <a class="qr" href="https://github.com/CopperTPA/ghayma" target="_blank" rel="noopener">
+        <img src="qr-github.svg" alt="QR code: github.com/CopperTPA/ghayma"><span data-i18n="h_qr"></span></a>
+    </div>
+  </div>
+</section>
+
+<script src="i18n.js"></script>
+<script src="ai.js"></script>
+<script>
+(function () {
+  const T = I18N.t;
+  const AI = window.GhaymaAI;
+  const $ = id => document.getElementById(id);
+  let port = null, writer = null, serialOk = false;
+  let phone = { on: false, auto: false, phase: '', holdUntil: 0, at: 0 };
+  let ws = null, wsOk = false;
+  let unoFan = null;   // what the Uno last reported: true / false / null
+
+  function log(key, vars) { const el = $('log'); el.textContent += T(key, vars) + '\n'; el.scrollTop = el.scrollHeight; }
+  function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+
+  function showPills() {
+    $('conn').textContent = T(wsOk ? 'online' : 'offline'); $('conn').className = 'pill ' + (wsOk ? 'on' : 'off');
+    $('ser').textContent = T(serialOk ? 'uno_on' : 'uno_off'); $('ser').className = 'pill ' + (serialOk ? 'on' : 'off');
+    $('connect').textContent = T(serialOk ? 'reconnect' : 'connect');
+    $('unofan').textContent = unoFan === null ? T('nothing_yet') : T(unoFan ? 'uno_fan_on' : 'uno_fan_off');
+    $('hkUno').classList.toggle('ok', serialOk);
+    $('hkUnoTxt').textContent = serialOk ? T('h_uno') : T('h_connect_uno');
+  }
+
+  function connectWs() {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(proto + '://' + location.host + '/ws');
+    ws.onopen = () => { wsOk = true; showPills(); send({ t: 'status', serial: serialOk }); if (hackOn) send({ t: 'want-view' }); };
+    ws.onclose = () => {
+      wsOk = false; showPills();
+      // If the login has expired, go to the login page instead of retrying forever.
+      fetch('/api/me').then(r => { if (r.status === 401) location.href = '/login?next=' + encodeURIComponent(location.pathname); }).catch(() => {});
+      setTimeout(connectWs, 2000);
+    };
+    ws.onmessage = ev => {
+      let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m.t === 'fan') {
+        // holdMs = how much of the fan's run is left. Counted on this laptop's clock, so a
+        // phone whose clock is wrong cannot stretch or cut the run.
+        const holdMs = Math.min(Math.max(Number(m.holdMs) || 0, 0), 2 * 3600000);
+        const before = phone;
+        phone = { on: m.on === true, auto: m.auto === true, phase: String(m.phase || ''),
+                  holdUntil: m.auto === true && m.on === true ? Date.now() + holdMs : 0, at: Date.now() };
+        phoneEvents(before, phone);
+      }
+      if (m.t === 'state') onState(m);
+      if (m.t === 'frame' && typeof m.img === 'string' && m.img.startsWith('data:image/jpeg;base64,')) onFrame(m.img);
+    };
+  }
+
+  // USB vendor IDs of Arduino boards and the USB chips used on Uno clones. Filtering the
+  // port list by them hides Bluetooth serial ports, which cannot reach the Uno.
+  const USB_FILTERS = [
+    { usbVendorId: 0x2341 },  // Arduino
+    { usbVendorId: 0x2A03 },  // Arduino.org
+    { usbVendorId: 0x1A86 },  // CH340 (many Uno clones)
+    { usbVendorId: 0x0403 },  // FTDI
+    { usbVendorId: 0x10C4 }   // Silicon Labs CP210x
+  ];
+  const isUsbBoard = p => { const id = p.getInfo().usbVendorId; return USB_FILTERS.some(f => f.usbVendorId === id); };
+  const hex = n => n === undefined ? '?' : n.toString(16).toUpperCase().padStart(4, '0');
+
+  let reader = null, readDone = null, closing = false;
+
+  function setSerialStatus(ok) {
+    if (ok !== serialOk) addEvent(ok ? 'h_ev_uno' : 'h_ev_uno_lost');
+    serialOk = ok;
+    showPills();
+    send({ t: 'status', serial: ok });
+  }
+
+  // Close the current port cleanly, so it can be opened again (avoids "Port is already open").
+  // fromReadLoop: called by the read loop itself, which must not wait for its own end.
+  async function closeSerial(fromReadLoop) {
+    if (closing) return;
+    closing = true;
+    const p = port, r = reader, done = readDone;
+    port = null;
+    try { if (r && !fromReadLoop) await r.cancel(); } catch (e) {}
+    try { if (done && !fromReadLoop) await done; } catch (e) {}
+    try { if (writer) writer.releaseLock(); } catch (e) {}
+    writer = null; reader = null; readDone = null;
+    try { if (p) await p.close(); } catch (e) {}
+    setSerialStatus(false);
+    closing = false;
+  }
+
+  async function openPort(p) {
+    await closeSerial(false);
+    try {
+      await p.open({ baudRate: 9600 });
+    } catch (e) {
+      log('log_open_fail', { e: e.message });
+      return;
+    }
+    port = p;
+    writer = p.writable.getWriter();
+    const info = p.getInfo();
+    log('log_connected', { id: hex(info.usbVendorId) + ':' + hex(info.usbProductId), note: T(isUsbBoard(p) ? 'log_known' : 'log_unknown') });
+    setSerialStatus(true);
+    readDone = readLoop(p);
+  }
+
+  async function connectSerial(showAll) {
+    if (!('serial' in navigator)) { alert(T('no_serial')); return; }
+    let p;
+    try { p = await navigator.serial.requestPort(showAll ? {} : { filters: USB_FILTERS }); }
+    catch (e) { log(showAll ? 'log_no_port_all' : 'log_no_port'); return; }
+    await openPort(p);
+  }
+  $('connect').onclick = () => connectSerial(false);
+  $('connectany').onclick = () => connectSerial(true);
+  $('hkUno').onclick = () => { if (!serialOk) connectSerial(false); };
+
+  async function readLoop(p) {
+    const decoder = new TextDecoder();
+    reader = p.readable.getReader();
+    const r = reader;
+    let buf = '';
+    let lost = false;
+    try {
+      for (;;) {
+        const { value, done } = await r.read();
+        if (done) break;
+        buf += decoder.decode(value);
+        let i;
+        while ((i = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+          handleLine(line);
+        }
+      }
+    } catch (e) { lost = true; log('log_lost', { e: e.message }); }
+    finally { try { r.releaseLock(); } catch (e) {} }
+    // Ended without being asked to (cable pulled, board reset): clean up so a reconnect works.
+    if (port === p && !closing) { if (!lost) log('log_stopped'); closeSerial(true); }
+  }
+
+  if ('serial' in navigator) {
+    // Reconnect by itself to an Uno this page was allowed to use before.
+    navigator.serial.getPorts().then(ps => {
+      const boards = ps.filter(isUsbBoard);
+      if (boards.length === 1 && !port) { log('log_reconnecting'); openPort(boards[0]); }
+    }).catch(() => {});
+    navigator.serial.addEventListener('disconnect', ev => {
+      if (ev.target === port) { log('log_unplugged'); closeSerial(false); }
+    });
+    navigator.serial.addEventListener('connect', ev => {
+      if (!port && isUsbBoard(ev.target)) { log('log_plugged'); openPort(ev.target); }
+    });
+  }
+
+  // The Uno sends "F,1" or "F,0" every 2 seconds: what its relay is actually doing.
+  function handleLine(line) {
+    if (line === 'F,1') unoFan = true;
+    else if (line === 'F,0') unoFan = false;
+    else return;
+    showPills();
+  }
+
+  // Leaving AI mode here ends the current run; a new one starts only if the phone says so.
+  $('mode').addEventListener('change', () => {
+    if ($('mode').value !== 'auto') phone.holdUntil = 0;
+    showSeg();
+    addEvent('h_ev_mode', { mode: { key: 'mode_' + $('mode').value } });
+  });
+  const mmss = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+  // What the fan should do right now (also what the panel shows as the fan's state).
+  let want = false, held = false;
+  function decide() {
+    const mode = $('mode').value;
+    const fresh = Date.now() - phone.at < 5000;
+    const phoneFresh = fresh && phone.auto;
+    // A fan run finishes even if the phone goes quiet (screen locked), and stops at the
+    // end of the run: the phone must look at the air again before the next one.
+    const left = phone.holdUntil - Date.now();
+    held = phone.auto && left > 0;
+    want = mode === 'on' ? true : mode === 'auto' ? (phoneFresh && phone.on) || held : false;
+    $('fan').textContent = T(want ? 'on' : 'off'); $('fan').className = 'pill ' + (want ? 'on' : 'off');
+    $('phone').textContent = held
+      ? (fresh ? T('ph_held', { left: mmss(left) }) : T('ph_quiet', { left: mmss(left) }))
+      : !phoneFresh ? T('ph_not_seen')
+      : phone.phase === 'settling' ? T('ph_settling')
+      : T('ph_watching');
+  }
+
+  // Every second tell the Uno what the fan should do. The Uno switches the fan
+  // off by itself if it stops hearing from us (failsafe).
+  setInterval(async () => {
+    decide();
+    if (writer && !closing) {
+      try { await writer.write(new TextEncoder().encode(want ? '1\n' : '0\n')); }
+      catch (e) {
+        // Report once and drop the dead connection, instead of failing every second.
+        log('log_send_fail', { e: e.message });
+        closeSerial(false);
+      }
+    }
+  }, 1000);
+
+  // =====================================================================
+  // Hackathon mode
+  // =====================================================================
+  let hackOn = false;
+  const FOG = AI.FOG_CLASSES;
+  let st = null, stAt = 0;              // last state from the phone, and when it arrived
+  let lastFrame = 0, frameTimes = [];
+  const series = [];                    // {t, fog, fan} for the timeline, last 3 minutes
+  const SPAN = 180000;
+  const events = [];                    // {at, key, vars, fog}
+
+  function setHack(on) {
+    hackOn = on;
+    document.body.classList.toggle('hacking', on);
+    $('hack').hidden = !on;
+    try { localStorage.setItem('ghayma-bridge-mode', on ? 'hackathon' : 'default'); } catch (e) {}
+    if (on) { send({ t: 'want-view' }); render(); }
+  }
+  $('openhack').onclick = () => setHack(true);
+  $('hkExit').onclick = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); setHack(false); };
+  $('hkFull').onclick = () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else document.documentElement.requestFullscreen().catch(() => {});
+  };
+  // Ask the phone for pictures while the panel is shown.
+  setInterval(() => { if (hackOn) send({ t: 'want-view' }); }, 2000);
+
+  // Fan mode buttons mirror the select above.
+  document.querySelectorAll('#hkSeg button').forEach(b => {
+    b.onclick = () => { $('mode').value = b.dataset.m; $('mode').dispatchEvent(new Event('change')); decide(); render(); };
+  });
+  function showSeg() { document.querySelectorAll('#hkSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.m === $('mode').value))); }
+
+  // ---- events ----
+  function fmtDur(ms) { return ms >= 60000 && ms % 60000 === 0 ? T('min', { n: ms / 60000 }) : T('sec', { n: Math.round(ms / 1000) }); }
+  function evText(e) {
+    const v = {};
+    Object.keys(e.vars || {}).forEach(k => {
+      const x = e.vars[k];
+      v[k] = x && x.key ? T(x.key) : x && x.ms !== undefined ? fmtDur(x.ms) : x;
+    });
+    return T(e.key, v);
+  }
+  function addEvent(key, vars) {
+    events.unshift({ at: Date.now(), key, vars });
+    if (events.length > 40) events.pop();
+    renderEvents();
+  }
+  function renderEvents() {
+    const ol = $('hkLog');
+    if (!events.length) { ol.innerHTML = '<li>' + T('h_no_events') + '</li>'; return; }
+    ol.innerHTML = '';
+    events.forEach(e => {
+      const li = document.createElement('li');
+      if (e.key === 'h_ev_fog') li.className = 'fog';
+      const tm = document.createElement('time');
+      tm.textContent = new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+      tm.dir = 'ltr';
+      const tx = document.createElement('span'); tx.textContent = evText(e);
+      li.append(tm, tx); ol.append(li);
+    });
+  }
+  let phoneSeen = false;
+  function phoneEvents(a, b) {
+    if (!phoneSeen) { phoneSeen = true; addEvent('h_ev_phone'); }
+    if (a.auto !== b.auto && a.at) addEvent(b.auto ? 'h_ev_auto_on' : 'h_ev_auto_off');
+    if (a.phase !== b.phase && b.auto && a.at) {
+      if (b.phase === 'running') addEvent('h_ev_fog', { run: { ms: st ? st.runMs : 600000 } });
+      else if (b.phase === 'settling') addEvent('h_ev_pause', { pause: { ms: st ? st.pauseMs : 5000 } });
+      else if (b.phase === 'watching' && a.phase === 'settling') addEvent('h_ev_watch');
+    }
+  }
+  setInterval(() => {
+    if (phoneSeen && Date.now() - phone.at > 6000) { phoneSeen = false; addEvent('h_ev_phone_lost'); }
+  }, 1000);
+
+  // ---- data from the phone ----
+  function fogOf(p) { return p ? FOG.reduce((a, c) => a + (Number(p[c]) || 0), 0) : null; }
+  function onState(m) {
+    st = m; stAt = Date.now();
+    const fog = fogOf(m.probs);
+    if (fog !== null) series.push({ t: stAt, fog: Math.min(1, Math.max(0, fog)), fan: want });
+    while (series.length && series[0].t < stAt - SPAN - 5000) series.shift();
+  }
+  function onFrame(src) {
+    const img = $('hkImg');
+    img.src = src; img.hidden = false;
+    lastFrame = Date.now();
+    frameTimes.push(lastFrame);
+    while (frameTimes.length && frameTimes[0] < lastFrame - 2000) frameTimes.shift();
+  }
+
+  // ---- drawing ----
+  function render() {
+    if (!hackOn) return;
+    const now = Date.now();
+    $('hkClock').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+    $('hkPhone').classList.toggle('ok', now - phone.at < 5000);
+    showPills(); showSeg();
+
+    // Live feed
+    const feedFresh = now - lastFrame < 3000;
+    $('hkLive').classList.toggle('stale', !feedFresh);
+    $('hkEmpty').hidden = feedFresh;
+    $('hkEmpty').textContent = lastFrame ? T('h_paused_feed') : T('h_waiting');
+    if (!feedFresh && !lastFrame) $('hkImg').hidden = true;
+    $('hkFps').hidden = !feedFresh;
+    $('hkFps').textContent = T('h_fps', { n: (frameTimes.length / 2).toFixed(1) });
+
+    const fresh = st && now - stAt < 5000;
+    const probs = fresh ? st.probs : null;
+    const fog = fogOf(probs);
+    const onProb = st && st.onProb ? st.onProb : 0.6;
+
+    // Verdict over the picture: the AI's strongest reading
+    if (probs) {
+      const top = Object.keys(probs).sort((a, b) => probs[b] - probs[a])[0];
+      $('hkVerdict').textContent = T('cls_' + top) + ' ' + Math.round(probs[top] * 100) + '%';
+      $('hkVerdict').hidden = !feedFresh;
+    } else $('hkVerdict').hidden = true;
+
+    // Gauge
+    const pct = fog === null ? null : Math.round(fog * 100);
+    $('hkFog').textContent = pct === null ? '–' : pct;
+    $('hkArc').setAttribute('stroke-dasharray', (pct || 0) + ' 100');
+    const ang = Math.PI * (1 - onProb), cx = 100, cy = 100;
+    const tk = $('hkTick');
+    tk.setAttribute('x1', cx + 66 * Math.cos(ang)); tk.setAttribute('y1', cy - 66 * Math.sin(ang));
+    tk.setAttribute('x2', cx + 94 * Math.cos(ang)); tk.setAttribute('y2', cy - 94 * Math.sin(ang));
+    $('hkThr').textContent = T('h_threshold', { p: Math.round(onProb * 100) });
+
+    // Fan
+    const mode = $('mode').value;
+    $('hkFanCard').classList.toggle('spin', want);
+    document.querySelector('#blades').setAttribute('fill', want ? '#00a888' : '#5b7088');
+    $('hkFanTxt').textContent = T(want ? 'h_fan_on' : 'h_fan_off');
+    let ring = 0, ringColor = '#00a888', phaseTxt = '';
+    if (mode === 'on') phaseTxt = T('h_ph_manual_on');
+    else if (mode === 'off') phaseTxt = T('h_ph_manual_off');
+    else if (!phone.auto) phaseTxt = T('h_ph_off');
+    else if (phone.phase === 'running') {
+      const left = Math.max(0, phone.holdUntil - now), total = st ? st.runMs : left;
+      ring = total ? left / total : 0;
+      phaseTxt = T('h_ph_running', { left: mmss(left) });
+    } else if (phone.phase === 'settling') {
+      const left = fresh ? Math.max(0, st.leftMs - (now - stAt)) : 0;
+      ring = st && st.pauseMs ? left / st.pauseMs : 0; ringColor = '#93a9bf';
+      phaseTxt = T('h_ph_settling', { left: mmss(left) });
+    } else phaseTxt = T('h_ph_watching');
+    $('hkRing').setAttribute('stroke-dasharray', (ring * 100).toFixed(1) + ' 100');
+    $('hkRing').setAttribute('stroke', ringColor);
+    $('hkPhase').textContent = phaseTxt;
+
+    // What the AI sees
+    const bars = $('hkBars');
+    if (!probs) bars.innerHTML = '<p class="empty">' + T(st && !st.probs ? 'h_untrained' : 'h_waiting') + '</p>';
+    else {
+      bars.innerHTML = '';
+      AI.CLASSES.filter(k => k in probs).forEach(k => {
+        const v = Math.round(probs[k] * 100);
+        const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = T('cls_' + k);
+        const tr = document.createElement('span'); tr.className = 'tr';
+        const i = document.createElement('i'); i.style.width = v + '%'; if (FOG.indexOf(k) >= 0) i.className = 'fog';
+        tr.append(i);
+        const pc = document.createElement('span'); pc.className = 'pc'; pc.textContent = v + '%'; pc.dir = 'ltr';
+        bars.append(nm, tr, pc);
+      });
+    }
+    drawChart();
+  }
+  setInterval(render, 250);
+
+  // Timeline: fog % over the last 3 minutes, the fan threshold, and when the fan ran.
+  let hoverX = null;
+  function drawChart() {
+    const c = $('hkChart'), wrap = c.parentElement, dpr = window.devicePixelRatio || 1;
+    const W = wrap.clientWidth, H = wrap.clientHeight;
+    if (!W || !H) return;
+    if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+    const g = c.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    const L = 44, R = 12, Tp = 8, B = 24, pw = W - L - R, ph = H - Tp - B;
+    const now = Date.now();
+    const X = t => L + pw * (1 - (now - t) / SPAN), Y = v => Tp + ph * (1 - v);
+    const font = '12px Bahnschrift, "Segoe UI", sans-serif';
+    g.font = font; g.fillStyle = '#93a9bf'; g.strokeStyle = '#24405a'; g.lineWidth = 1;
+    // Recessive grid and axis labels
+    g.textAlign = 'right'; g.textBaseline = 'middle';
+    [0, 0.5, 1].forEach(v => {
+      g.beginPath(); g.moveTo(L, Math.round(Y(v)) + 0.5); g.lineTo(L + pw, Math.round(Y(v)) + 0.5); g.stroke();
+      g.fillText(Math.round(v * 100) + '%', L - 8, Y(v));
+    });
+    g.textAlign = 'center'; g.textBaseline = 'top';
+    [[3, '-3:00'], [2, '-2:00'], [1, '-1:00'], [0, T('h_now')]].forEach(([m, s]) => g.fillText(s, X(now - m * 60000), Tp + ph + 6));
+    const pts = series.filter(p => p.t >= now - SPAN);
+    // Fan running: shaded bands
+    g.fillStyle = 'rgba(0,168,136,0.22)';
+    let start = null;
+    pts.forEach((p, i) => {
+      const next = pts[i + 1];
+      if (p.fan && start === null) start = p.t;
+      if (start !== null && (!next || !next.fan || next.t - p.t > 3000)) {
+        g.fillRect(X(start), Tp, Math.max(2, X(p.t) - X(start)), ph); start = null;
+      }
+    });
+    // Threshold
+    const onProb = st && st.onProb ? st.onProb : 0.6;
+    g.save(); g.setLineDash([6, 5]); g.strokeStyle = '#93a9bf'; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(L, Y(onProb)); g.lineTo(L + pw, Y(onProb)); g.stroke(); g.restore();
+    // Fog line (breaks where the phone sent nothing)
+    g.strokeStyle = '#338ced'; g.lineWidth = 2; g.lineJoin = 'round';
+    g.beginPath();
+    pts.forEach((p, i) => {
+      const gap = i === 0 || p.t - pts[i - 1].t > 3000;
+      if (gap) g.moveTo(X(p.t), Y(p.fog)); else g.lineTo(X(p.t), Y(p.fog));
+    });
+    g.stroke();
+    // Hover: crosshair, point and tooltip
+    const tip = $('hkTip');
+    if (hoverX !== null && pts.length) {
+      const tAt = now - SPAN * (1 - (hoverX - L) / pw);
+      let best = pts[0];
+      pts.forEach(p => { if (Math.abs(p.t - tAt) < Math.abs(best.t - tAt)) best = p; });
+      const px = X(best.t), py = Y(best.fog);
+      g.strokeStyle = 'rgba(227,236,245,.35)'; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(px + 0.5, Tp); g.lineTo(px + 0.5, Tp + ph); g.stroke();
+      g.fillStyle = '#338ced'; g.strokeStyle = '#132536'; g.lineWidth = 2;
+      g.beginPath(); g.arc(px, py, 5, 0, Math.PI * 2); g.fill(); g.stroke();
+      tip.hidden = false; tip.style.left = px + 'px'; tip.style.top = py + 'px';
+      tip.textContent = T('h_tip', { time: new Date(best.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }),
+        p: Math.round(best.fog * 100), fan: best.fan ? T('h_tip_fan') : '' });
+      tip.dir = I18N.lang === 'ar' ? 'rtl' : 'ltr';
+      // Keep the tooltip inside the chart near its edges.
+      const tw = tip.offsetWidth;
+      tip.style.transform = 'translate(' + (px + tw / 2 > W ? '-100%' : px - tw / 2 < 0 ? '0' : '-50%') + ',-115%)';
+    } else tip.hidden = true;
+  }
+  const cw = $('hkChart').parentElement;
+  cw.addEventListener('pointermove', e => { const r = cw.getBoundingClientRect(); hoverX = e.clientX - r.left; drawChart(); });
+  cw.addEventListener('pointerleave', () => { hoverX = null; drawChart(); });
+
+  // ---- language ----
+  I18N.toggle($('lang'));
+  I18N.toggle($('hkLang'));
+  I18N.apply();
+  I18N.onChange(() => { showPills(); decide(); renderEvents(); render(); });
+
+  connectWs();
+  showPills(); decide(); showSeg(); renderEvents();
+  let startHack = false;
+  try { startHack = localStorage.getItem('ghayma-bridge-mode') === 'hackathon'; } catch (e) {}
+  if (/[?&]mode=hackathon\b/.test(location.search)) startHack = true;
+  if (startHack) setHack(true);
+})();
+</script>
+</body>
+</html>

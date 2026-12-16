@@ -1,0 +1,15 @@
+{
+  "name": "ghayma-live",
+  "version": "1.0.0",
+  "description": "Phone camera + in-browser AI fog detector that switches an Arduino fan through a laptop bridge",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/test.js"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "express": "^4.19.2",
+    "ws": "^8.18.0"
+  }
+}
