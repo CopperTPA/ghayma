@@ -255,6 +255,7 @@ assert.strictEqual(feats.length, 4);
 // The tests use their own password, set through APP_PASSWORD.
 process.env.PORT = '0';
 process.env.APP_PASSWORD = 'test-password-1';
+process.env.WATCH_TOKEN = 'test-watch-token-abcdefghij';
 const { server, wss } = require('../server.js');
 function onListening(cb) { if (server.listening) cb(); else server.once('listening', cb); }
 
@@ -350,6 +351,52 @@ onListening(() => {
     phone.send(JSON.stringify({ t: 'fan', on: false }));
     await new Promise(r => setTimeout(r, 200));
     assert.deepStrictEqual(JSON.parse(got), { t: 'fan', on: false });
+
+    // ---- secret watch link: sees everything, controls nothing ----
+    const TOK = 'test-watch-token-abcdefghij';
+    assert.strictEqual((await request('GET', '/watch/wrong-token-abcdefghijklmn')).status, 404, 'a wrong watch link is not found');
+    const wp = await request('GET', '/watch/' + TOK);
+    assert.strictEqual(wp.status, 200, 'the watch link works without a login');
+    assert(/window\.GHAYMA_WATCH = true/.test(wp.body) && /<base href="\/">/.test(wp.body), 'watch page is the read-only panel');
+    assert.strictEqual(wp.headers['referrer-policy'], 'no-referrer', 'the secret link does not leak through Referer');
+    for (const f of ['/ai.js', '/qr-github.svg', '/i18n.js']) assert.strictEqual((await request('GET', f)).status, 200, f + ' loads for the watch page');
+    assert.strictEqual((await request('GET', '/bridge.html')).status, 302, 'the real bridge still needs a login');
+    const wsStatus = q => new Promise(res => {
+      const w = new WebSocket('ws://localhost:' + port + '/ws' + q);
+      w.on('open', () => { res('opened'); w.close(); }); w.on('unexpected-response', (rq, r) => res(r.statusCode)); w.on('error', () => {});
+    });
+    assert.strictEqual(await wsStatus('?watch=wrong-token-abcdefghijklmn'), 401, 'relay refuses a wrong watch token');
+    const judge = await new Promise((res, rej) => { const w = new WebSocket('ws://localhost:' + port + '/ws?watch=' + TOK); w.on('open', () => res(w)); w.on('error', rej); });
+    // A logged-in browser that opens the watch link is still watch-only.
+    const judge2 = await new Promise((res, rej) => { const w = new WebSocket('ws://localhost:' + port + '/ws?watch=' + TOK, { headers: { Cookie: cookie } }); w.on('open', () => res(w)); w.on('error', rej); });
+    assert.strictEqual(await wsStatus('?watch=wrong-token-abcdefghijklmn'), 401);
+    let toJudge = [], toJudge2 = [], toBridge = [];
+    judge.on('message', d => toJudge.push(d.toString()));
+    judge2.on('message', d => toJudge2.push(d.toString()));
+    bridge.on('message', d => toBridge.push(d.toString()));
+    // The judge receives the live picture and state...
+    phone.send(pic); phone.send(JSON.stringify({ t: 'state', probs: { clear: 1 } }));
+    await new Promise(r => setTimeout(r, 300));
+    assert(toJudge.some(m => m.length === pic.length), 'the judge gets the live picture');
+    assert(toJudge.some(m => m.includes('"state"')), 'the judge gets the AI state');
+    // ...but every control message from a judge is dropped.
+    toBridge = []; got = null;
+    for (const m of [{ t: 'fan', on: true, auto: true, holdMs: 600000 }, { t: 'bridge', mode: 'on', want: true },
+                     { t: 'status', serial: true }, { t: 'mode', mode: 'on' }, { t: 'want-view', x: 1 }])
+      judge.send(JSON.stringify(m));
+    judge.send('{"t":"fan","on":true}'); judge.send('not json');
+    judge2.send(JSON.stringify({ t: 'fan', on: true, auto: true }));
+    await new Promise(r => setTimeout(r, 300));
+    assert.deepStrictEqual(toBridge, [], 'nothing a judge sends reaches the laptop');
+    assert.strictEqual(toJudge2.filter(m => !m.includes('frame') && !m.includes('state')).length, 0, 'nor other judges');
+    // The only thing a judge can do is ask the phone for pictures.
+    let toPhone = [];
+    phone.on('message', d => toPhone.push(d.toString()));
+    judge.send('{"t":"want-view"}');
+    await new Promise(r => setTimeout(r, 200));
+    assert.deepStrictEqual(toPhone, ['{"t":"want-view"}'], 'the phone gets the picture request');
+    assert(!toJudge2.includes('{"t":"want-view"}'), 'judges do not hear each other');
+    [judge, judge2].forEach(w => w.close());
 
     // The login page and its language file work before logging in.
     const lp = await request('GET', '/login');

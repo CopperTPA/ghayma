@@ -60,7 +60,14 @@ On the bridge page press **Hackathon mode** (or open `/bridge.html?mode=hackatho
 - buttons for the fan mode (AI / On / Off), connecting the Uno, and full screen;
 - the QR code to this repository, for the judges.
 
-The phone sends pictures only while a laptop shows Hackathon mode, and says so on its screen.
+The phone sends pictures only while someone is watching (the laptop in Hackathon mode, or the judges' link), and says so on its screen.
+
+## Judges' link (watch only)
+`/watch/<token>` shows the same panel to anyone with the link, with no password, but **watch only**: the live camera, the fog gauge, the fan, the AI bars, the timeline and the events. A "View only" badge is shown and the fan-mode buttons do nothing.
+- The server itself enforces it: a watch-link connection can only ask the phone for pictures, and everything else it sends is dropped, so the fan cannot be controlled even by editing the page. A logged-in browser that opens the link is watch-only too.
+- The token comes from the `WATCH_TOKEN` environment variable or a file `watch-token.txt` next to `server.js` (20 to 100 letters, digits, `-` or `_`). Without one, the link is off. To cut off everyone who has the link, change the token.
+- The laptop sends its fan mode and fan state once a second so the link can show them. If the laptop is closed, the link shows "Laptop offline" and the fan off (the Uno switches it off by itself).
+- At most 25 people can watch at once.
 
 ## Language
 Every page has an **عربي / English** button. Arabic pages are laid out right to left. Each device remembers its own choice.
@@ -75,6 +82,7 @@ Same fog source, same cup under the mesh, 30 minutes each, three runs: fan alway
 - `public/bridge.html` laptop page: Web Serial link to the Uno, and Hackathon mode
 - `public/i18n.js` English and Arabic text for all pages
 - `public/qr-github.svg`, `docs/qr-github.png` QR code to this repository
+- `watch-token.txt` (private deployments only, never in the public copy) the judges' link token
 - `arduino/ghayma_fan/ghayma_fan.ino` Uno sketch with failsafe
 - `test/test.js` automated tests (`npm test`)
 

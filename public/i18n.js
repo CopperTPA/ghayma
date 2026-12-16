@@ -91,7 +91,7 @@
       fog_total: 'Fog in total (what the fan reacts to): <b>{p}%</b>',
       feat: 'saturation {a} | contrast {b} | relative red {c} | black level {d} | speckle {e} | edge sharpness {f}',
       recording: 'recording {label}...',
-      viewer_on: 'The laptop is showing this camera live.',
+      viewer_on: 'This camera is being shown live (on the laptop or the judges\' link).',
 
       // laptop bridge, default mode
       bridge_title: 'Ghayma bridge',
@@ -122,7 +122,7 @@
 
       // laptop bridge, hackathon mode
       h_tagline: 'The phone\'s AI watches the air and runs the fan when it sees fog',
-      h_phone: 'Phone', h_uno: 'Uno', h_connect_uno: 'Connect Uno',
+      h_phone: 'Phone', h_uno: 'Uno', h_connect_uno: 'Connect Uno', h_no_uno: 'No Uno', h_laptop_off: 'Laptop offline', h_view_only: 'View only', h_ph_quiet: 'Phone quiet: the laptop finishes this run, {left} left',
       h_mode: 'Fan mode', h_mode_auto: 'AI', h_mode_on: 'On', h_mode_off: 'Off',
       h_fullscreen: 'Full screen', h_exit: 'Default mode',
       h_live: 'Live',
@@ -238,7 +238,7 @@
       fog_total: 'مجموع الضباب (ما تتفاعل معه المروحة): <b>{p}%</b>',
       feat: 'التشبع {a} | التباين {b} | الأحمر النسبي {c} | مستوى الأسود {d} | التبقّع {e} | حدّة الحواف {f}',
       recording: 'جارٍ تسجيل {label}...',
-      viewer_on: 'الحاسوب يعرض هذه الكاميرا مباشرة.',
+      viewer_on: 'هذه الكاميرا تُعرض مباشرة (على الحاسوب أو في رابط الحكّام).',
 
       bridge_title: 'جسر غيمة',
       bridge_intro: 'استخدم هذه الصفحة في <b>كروم أو إيدج على حاسوب</b>، والأردوينو موصول عبر USB.',
@@ -267,7 +267,7 @@
       log_send_fail: 'تعذّر الإرسال إلى الأردوينو ({e}). تأكد أنك اخترت منفذ الأردوينو وليس البلوتوث، ثم اضغط «وصّل الأردوينو».',
 
       h_tagline: 'ذكاء الهاتف الاصطناعي يراقب الهواء ويشغّل المروحة عندما يرى الضباب',
-      h_phone: 'الهاتف', h_uno: 'الأردوينو', h_connect_uno: 'وصّل الأردوينو',
+      h_phone: 'الهاتف', h_uno: 'الأردوينو', h_connect_uno: 'وصّل الأردوينو', h_no_uno: 'لا يوجد أردوينو', h_laptop_off: 'الحاسوب غير متصل', h_view_only: 'للمشاهدة فقط', h_ph_quiet: 'الهاتف صامت: الحاسوب يُكمل هذا التشغيل، بقي {left}',
       h_mode: 'وضع المروحة', h_mode_auto: 'الذكاء', h_mode_on: 'تشغيل', h_mode_off: 'إيقاف',
       h_fullscreen: 'ملء الشاشة', h_exit: 'الوضع العادي',
       h_live: 'مباشر',

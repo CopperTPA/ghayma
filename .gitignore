@@ -2,3 +2,4 @@ node_modules/
 
 # Password hash for a private deployment: never commit it here.
 password-hash.txt
+watch-token.txt

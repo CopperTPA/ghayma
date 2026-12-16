@@ -45,6 +45,23 @@ function checkPassword(password) {
   return crypto.timingSafeEqual(expected, got);
 }
 
+// ---------- secret watch link (for judges) ----------
+// /watch/<token> shows the Hackathon panel without a password, read-only: it receives the
+// live picture and state but cannot control anything. The token comes from WATCH_TOKEN or
+// watch-token.txt (kept out of the public copy of this code). With neither, the link is off.
+const TOKEN_RE = /^[A-Za-z0-9_-]{20,100}$/;
+const WATCH_TOKEN = (() => {
+  if (TOKEN_RE.test(process.env.WATCH_TOKEN || '')) return process.env.WATCH_TOKEN;
+  try { const t = fs.readFileSync(path.join(__dirname, 'watch-token.txt'), 'utf8').trim(); return TOKEN_RE.test(t) ? t : null; }
+  catch { return null; }
+})();
+function isWatchToken(t) {
+  if (!WATCH_TOKEN || typeof t !== 'string') return false;
+  const a = crypto.createHash('sha256').update(t).digest(), b = crypto.createHash('sha256').update(WATCH_TOKEN).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+const MAX_VIEWERS = 25;
+
 // A logged-in device keeps a cookie holding a token derived from the password hash.
 // Changing the password changes the token, which logs every device out.
 const SESSION_TOKEN = crypto.createHmac('sha256', process.env.SESSION_SECRET || PASSWORD_HASH).update('ghayma-session-v1').digest('hex');
@@ -118,6 +135,23 @@ app.get('/healthz', (req, res) => res.send('ok'));
 // only interface text.
 app.get('/i18n.js', (req, res) => res.sendFile(path.join(__dirname, 'public', 'i18n.js')));
 
+// The watch page and the files it needs. ai.js and the QR picture are also in the public
+// GitHub copy, so they reveal nothing.
+app.get('/ai.js', (req, res) => res.sendFile(path.join(__dirname, 'public', 'ai.js')));
+app.get('/qr-github.svg', (req, res) => res.sendFile(path.join(__dirname, 'public', 'qr-github.svg')));
+let watchHtml = null;
+app.get('/watch/:token', (req, res) => {
+  if (!isWatchToken(req.params.token)) return res.status(404).send('Not found');
+  if (!watchHtml) {
+    watchHtml = fs.readFileSync(path.join(__dirname, 'public', 'bridge.html'), 'utf8')
+      .replace('<head>', '<head><base href="/"><meta name="robots" content="noindex">')
+      .replace('<script src="i18n.js"></script>', '<script>window.GHAYMA_WATCH = true;</script><script src="i18n.js"></script>');
+  }
+  // no-referrer: the secret link must not leak to GitHub when the QR link is clicked.
+  res.set({ 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-store' });
+  res.type('html').send(watchHtml);
+});
+
 app.get('/login', (req, res) => {
   if (isLoggedIn(req)) return res.redirect(safeNext(req.query.next));
   res.send(loginPage(safeNext(req.query.next), ''));
@@ -154,18 +188,25 @@ const server = http.createServer(app);
 
 // ---------- live relay ----------
 // Everyone who is logged in (the phone, the laptop bridge) shares one channel.
+// Watch-link viewers listen to it too, but cannot send to it (see below).
 // Each message is passed to every OTHER connected device.
 // Camera pictures for the laptop's live view are the only large messages.
 const MAX_MSG = 4000, MAX_FRAME = 400000;
+const WANT_VIEW = '{"t":"want-view"}';
 const wss = new WebSocketServer({ noServer: true, maxPayload: 512 * 1024 });
 server.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url, 'http://localhost');
-  if (url.pathname !== '/ws' || !isLoggedIn(req)) {
+  // A connection made through the watch link is always watch-only, even with a login cookie.
+  const watching = url.searchParams.has('watch');
+  const member = url.pathname === '/ws' && !watching && isLoggedIn(req);
+  const viewer = url.pathname === '/ws' && watching && isWatchToken(url.searchParams.get('watch'));
+  const viewers = [...wss.clients].filter(c => c.viewer).length;
+  if (!member && !(viewer && viewers < MAX_VIEWERS)) {
     socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
     socket.destroy();
     return;
   }
-  wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
+  wss.handleUpgrade(req, socket, head, ws => { ws.viewer = viewer; wss.emit('connection', ws, req); });
 });
 
 wss.on('connection', (ws) => {
@@ -173,10 +214,14 @@ wss.on('connection', (ws) => {
   ws.on('pong', () => { ws.isAlive = true; });
   ws.on('message', (data) => {
     const text = data.toString();
+    // A watch-link viewer can only ask the phone for pictures. Anything else it sends
+    // (fan mode, fan on/off, status) is dropped here, so it cannot control the fan.
+    if (ws.viewer && text !== WANT_VIEW) return;
     const isFrame = text.startsWith('{"t":"frame"');
     if (text.length > (isFrame ? MAX_FRAME : MAX_MSG)) return;
     for (const peer of wss.clients) {
       if (peer === ws || peer.readyState !== 1) continue;
+      if (ws.viewer && peer.viewer) continue;
       // A slow viewer skips pictures instead of piling them up; control messages always go.
       if (isFrame && peer.bufferedAmount > 1000000) continue;
       peer.send(text);

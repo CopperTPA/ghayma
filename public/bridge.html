@@ -45,6 +45,11 @@
   .chip i{width:9px;height:9px;border-radius:50%;background:var(--muted)}
   .chip.ok i{background:var(--fan)}
   button.chip{cursor:pointer}
+  .chip.viewonly{background:transparent;border-color:var(--fog);color:var(--ink)}
+  .chip.viewonly i{background:var(--fog)}
+  body.watch button.chip{cursor:default}
+  body.watch .seg button{cursor:default}
+  body.watch .seg button:not([aria-pressed=true]){opacity:.6}
   .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
   .seg span{align-self:center;padding:0 10px;color:var(--ink-2);font-size:13px}
   .seg button{margin:0;border-radius:0;background:transparent;color:var(--ink-2);font-size:14px;padding:7px 13px}
@@ -170,6 +175,7 @@
       <div><span class="name" data-i18n="app">Ghayma live</span><span class="tag" data-i18n="h_tagline"></span></div>
     </div>
     <span class="grow"></span>
+    <span class="chip viewonly" id="hkView" hidden><i></i><span data-i18n="h_view_only"></span></span>
     <span class="chip" id="hkPhone"><i></i><span data-i18n="h_phone"></span></span>
     <button type="button" class="chip" id="hkUno"><i></i><span id="hkUnoTxt"></span></button>
     <div class="seg" role="group" id="hkSeg"><span data-i18n="h_mode"></span>
@@ -254,9 +260,17 @@
   let phone = { on: false, auto: false, phase: '', holdUntil: 0, at: 0 };
   let ws = null, wsOk = false;
   let unoFan = null;   // what the Uno last reported: true / false / null
+  // Opened through the secret watch link: show the panel only. This page then never opens
+  // the serial port and sends nothing but requests for pictures; the server drops anything
+  // else a watch link sends, so the panel cannot control the fan even if this code is changed.
+  const WATCH = window.GHAYMA_WATCH === true;
+  let lap = { at: 0 };   // watch link: the laptop bridge's last broadcast state
 
   function log(key, vars) { const el = $('log'); el.textContent += T(key, vars) + '\n'; el.scrollTop = el.scrollHeight; }
-  function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+  function send(o) {
+    if (WATCH && o.t !== 'want-view') return;
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify(o));
+  }
 
   function showPills() {
     $('conn').textContent = T(wsOk ? 'online' : 'offline'); $('conn').className = 'pill ' + (wsOk ? 'on' : 'off');
@@ -264,15 +278,17 @@
     $('connect').textContent = T(serialOk ? 'reconnect' : 'connect');
     $('unofan').textContent = unoFan === null ? T('nothing_yet') : T(unoFan ? 'uno_fan_on' : 'uno_fan_off');
     $('hkUno').classList.toggle('ok', serialOk);
-    $('hkUnoTxt').textContent = serialOk ? T('h_uno') : T('h_connect_uno');
+    $('hkUnoTxt').textContent = serialOk ? T('h_uno') : WATCH ? T(lapFresh() ? 'h_no_uno' : 'h_laptop_off') : T('h_connect_uno');
   }
 
   function connectWs() {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    ws = new WebSocket(proto + '://' + location.host + '/ws');
-    ws.onopen = () => { wsOk = true; showPills(); send({ t: 'status', serial: serialOk }); if (hackOn) send({ t: 'want-view' }); };
+    const watchToken = WATCH ? location.pathname.split('/')[2] || '' : '';
+    ws = new WebSocket(proto + '://' + location.host + '/ws' + (WATCH ? '?watch=' + encodeURIComponent(watchToken) : ''));
+    ws.onopen = () => { wsOk = true; showPills(); if (!WATCH) send({ t: 'status', serial: serialOk }); if (hackOn) send({ t: 'want-view' }); };
     ws.onclose = () => {
       wsOk = false; showPills();
+      if (WATCH) { setTimeout(connectWs, 3000); return; }
       // If the login has expired, go to the login page instead of retrying forever.
       fetch('/api/me').then(r => { if (r.status === 401) location.href = '/login?next=' + encodeURIComponent(location.pathname); }).catch(() => {});
       setTimeout(connectWs, 2000);
@@ -289,6 +305,7 @@
         phoneEvents(before, phone);
       }
       if (m.t === 'state') onState(m);
+      if (m.t === 'bridge' && WATCH) onBridge(m);
       if (m.t === 'frame' && typeof m.img === 'string' && m.img.startsWith('data:image/jpeg;base64,')) onFrame(m.img);
     };
   }
@@ -355,7 +372,7 @@
   }
   $('connect').onclick = () => connectSerial(false);
   $('connectany').onclick = () => connectSerial(true);
-  $('hkUno').onclick = () => { if (!serialOk) connectSerial(false); };
+  $('hkUno').onclick = () => { if (!serialOk && !WATCH) connectSerial(false); };
 
   async function readLoop(p) {
     const decoder = new TextDecoder();
@@ -380,7 +397,7 @@
     if (port === p && !closing) { if (!lost) log('log_stopped'); closeSerial(true); }
   }
 
-  if ('serial' in navigator) {
+  if ('serial' in navigator && !WATCH) {
     // Reconnect by itself to an Uno this page was allowed to use before.
     navigator.serial.getPorts().then(ps => {
       const boards = ps.filter(isUsbBoard);
@@ -421,6 +438,9 @@
     const left = phone.holdUntil - Date.now();
     held = phone.auto && left > 0;
     want = mode === 'on' ? true : mode === 'auto' ? (phoneFresh && phone.on) || held : false;
+    // Watch link: once the laptop has reported, show what it says (fan off if it goes quiet,
+    // since the Uno then switches the fan off by itself).
+    if (WATCH && lap.at) want = lapFresh() && lap.want === true;
     $('fan').textContent = T(want ? 'on' : 'off'); $('fan').className = 'pill ' + (want ? 'on' : 'off');
     $('phone').textContent = held
       ? (fresh ? T('ph_held', { left: mmss(left) }) : T('ph_quiet', { left: mmss(left) }))
@@ -431,8 +451,19 @@
 
   // Every second tell the Uno what the fan should do. The Uno switches the fan
   // off by itself if it stops hearing from us (failsafe).
+  // Tell watch-link viewers what the laptop is doing (they cannot see its settings).
+  function lapFresh() { return Date.now() - lap.at < 5000; }
+  function onBridge(m) {
+    const mode = ['auto', 'on', 'off'].indexOf(m.mode) >= 0 ? m.mode : 'off';
+    lap = { at: Date.now(), want: m.want === true, holdMs: Math.min(Math.max(Number(m.holdMs) || 0, 0), 2 * 3600000) };
+    unoFan = m.unoFan === true ? true : m.unoFan === false ? false : null;
+    if (serialOk !== (m.serial === true)) setSerialStatus(m.serial === true);
+    if ($('mode').value !== mode) { $('mode').value = mode; $('mode').dispatchEvent(new Event('change')); }
+  }
   setInterval(async () => {
     decide();
+    if (!WATCH) send({ t: 'bridge', mode: $('mode').value, want, serial: serialOk, unoFan,
+                       holdMs: held ? Math.max(0, phone.holdUntil - Date.now()) : 0 });
     if (writer && !closing) {
       try { await writer.write(new TextEncoder().encode(want ? '1\n' : '0\n')); }
       catch (e) {
@@ -458,7 +489,7 @@
     hackOn = on;
     document.body.classList.toggle('hacking', on);
     $('hack').hidden = !on;
-    try { localStorage.setItem('ghayma-bridge-mode', on ? 'hackathon' : 'default'); } catch (e) {}
+    if (!WATCH) try { localStorage.setItem('ghayma-bridge-mode', on ? 'hackathon' : 'default'); } catch (e) {}
     if (on) { send({ t: 'want-view' }); render(); }
   }
   $('openhack').onclick = () => setHack(true);
@@ -472,7 +503,8 @@
 
   // Fan mode buttons mirror the select above.
   document.querySelectorAll('#hkSeg button').forEach(b => {
-    b.onclick = () => { $('mode').value = b.dataset.m; $('mode').dispatchEvent(new Event('change')); decide(); render(); };
+    if (WATCH) { b.tabIndex = -1; b.setAttribute('aria-disabled', 'true'); }
+    b.onclick = () => { if (WATCH) return; $('mode').value = b.dataset.m; $('mode').dispatchEvent(new Event('change')); decide(); render(); };
   });
   function showSeg() { document.querySelectorAll('#hkSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.m === $('mode').value))); }
 
@@ -582,6 +614,12 @@
     let ring = 0, ringColor = '#00a888', phaseTxt = '';
     if (mode === 'on') phaseTxt = T('h_ph_manual_on');
     else if (mode === 'off') phaseTxt = T('h_ph_manual_off');
+    else if (WATCH && lapFresh() && lap.holdMs > 0 && now - phone.at > 5000) {
+      // The phone went quiet during a run: the laptop finishes it.
+      const left = Math.max(0, lap.holdMs - (now - lap.at));
+      ring = st && st.runMs ? left / st.runMs : 0;
+      phaseTxt = T('h_ph_quiet', { left: mmss(left) });
+    }
     else if (!phone.auto) phaseTxt = T('h_ph_off');
     else if (phone.phase === 'running') {
       const left = Math.max(0, phone.holdUntil - now), total = st ? st.runMs : left;
@@ -696,6 +734,15 @@
   let startHack = false;
   try { startHack = localStorage.getItem('ghayma-bridge-mode') === 'hackathon'; } catch (e) {}
   if (/[?&]mode=hackathon\b/.test(location.search)) startHack = true;
+  if (WATCH) {
+    // Watch link: the panel only, with no way back to the bridge controls.
+    startHack = true;
+    document.body.classList.add('watch');
+    document.body.dataset.title = 'app'; I18N.apply();
+    $('mode').value = 'auto'; showSeg();   // until the laptop reports its real mode
+    $('hkView').hidden = false; $('hkExit').hidden = true;
+    document.querySelector('main').hidden = true;
+  }
   if (startHack) setHack(true);
 })();
 </script>
